@@ -374,6 +374,8 @@ public class PiecesGridControl : FrameworkElement
 
 $ScriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $EnginePath = Join-Path $ScriptDir 'WinSweep11_Engine.ps1'
+$UninstModPath = Join-Path $ScriptDir 'WinSweep11_Uninstaller.ps1'
+if (Test-Path -LiteralPath $UninstModPath) { . $UninstModPath }
 $SkipFlag   = Join-Path $env:TEMP 'WinSweep11_Skip.flag'
 $PauseFlag  = Join-Path $env:TEMP 'WinSweep11_Pause.flag'
 $DesktopDir = [Environment]::GetFolderPath('Desktop')
@@ -873,6 +875,16 @@ function Get-ModeBadge([string]$Mode) {
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Data="M13,6 A5.5,5.5 0 0,0 3,4.2 L1.5,5.5 M1.5,2 V5.5 H5 M3,10 A5.5,5.5 0 0,0 13,11.8 L14.5,10.5 M14.5,14 V10.5 H11"/>
                             <TextBlock Text="Updates" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="BtnNavUninstaller" Style="{StaticResource NavBtn}" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path x:Name="IconNavUninstaller" Width="15" Height="15" Margin="0,0,10,0" Stretch="Uniform"
+                                  Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Data="M2,4 H14 M5,4 V2.5 A1,1 0 0,1 6,1.5 H10 A1,1 0 0,1 11,2.5 V4 M3.5,4 L4.2,13.5 A1,1 0 0,0 5.2,14.5 H10.8 A1,1 0 0,0 11.8,13.5 L12.5,4 M6.5,7 V11.5 M9.5,7 V11.5"/>
+                            <TextBlock Text="Uninstaller" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
@@ -1969,6 +1981,345 @@ function Get-ModeBadge([string]$Mode) {
                     </ScrollViewer>
                 </Border>
             </Grid>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 5: UNINSTALLER (Revo-inspired App Manager & File Tree)  -->
+            <!-- ============================================================ -->
+            <Grid x:Name="ViewUninstaller" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="360"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition x:Name="UninstDrawerCol" Width="420" MinWidth="260" MaxWidth="760"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT: App List Pane -->
+                <Grid Grid.Column="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Bar -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="120"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="All Items" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="UninstSummaryText" Text="0 items · 0 B" FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </StackPanel>
+
+                        <Border Grid.Column="2" Height="34" CornerRadius="7" Background="{DynamicResource InputBg}"
+                                BorderBrush="{DynamicResource CardBorder}" BorderThickness="1">
+                            <Grid>
+                                <TextBlock x:Name="TxtUninstSearchHint" Text="Search apps..." FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
+                                <TextBox x:Name="TxtUninstSearch" Background="Transparent" BorderThickness="0" FontSize="12"
+                                         Foreground="{DynamicResource TextPrimary}" VerticalContentAlignment="Center" Margin="8,0,8,0"/>
+                            </Grid>
+                        </Border>
+
+                        <ComboBox x:Name="CmbUninstSort" Grid.Column="4" Height="34" FontSize="12" VerticalContentAlignment="Center">
+                            <ComboBoxItem Content="Size ↓" IsSelected="True"/>
+                            <ComboBoxItem Content="Size ↑"/>
+                            <ComboBoxItem Content="Name A-Z"/>
+                            <ComboBoxItem Content="Name Z-A"/>
+                            <ComboBoxItem Content="Date ↓"/>
+                        </ComboBox>
+
+                        <Button x:Name="BtnUninstScan" Grid.Column="6" Style="{StaticResource SecondaryBtn}" Height="34" Padding="14,0">
+                            <TextBlock x:Name="TxtUninstScan" Text="Scan" VerticalAlignment="Center"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Filter Chips + Animated Scan Progress Strip -->
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnUninstFilterAll" Style="{StaticResource SecondaryBtn}" Height="28" Padding="12,0" Margin="0,0,6,0" Content="All"/>
+                            <Button x:Name="BtnUninstFilterNative" Style="{StaticResource SecondaryBtn}" Height="28" Padding="12,0" Margin="0,0,6,0" Content="Native"/>
+                            <Button x:Name="BtnUninstFilterMsi" Style="{StaticResource SecondaryBtn}" Height="28" Padding="12,0" Margin="0,0,6,0" Content="MSI"/>
+                            <Button x:Name="BtnUninstFilterStore" Style="{StaticResource SecondaryBtn}" Height="28" Padding="12,0" Margin="0,0,6,0" Content="Store App"/>
+                            <Button x:Name="BtnUninstFilterRun" Style="{StaticResource SecondaryBtn}" Height="28" Padding="12,0" Content="Running"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock x:Name="UninstCheckedText" Text="" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Button x:Name="BtnUninstBatch" Style="{StaticResource PrimaryBtn}" Height="28" Padding="12,0" Visibility="Collapsed" Background="#E11D48">
+                                <TextBlock x:Name="TxtUninstBatch" Text="Uninstall Selected" FontSize="11.5"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- App Table Card -->
+                    <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" CornerRadius="9" Padding="0" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <ProgressBar x:Name="UninstProgress" Grid.Row="0" Height="3" IsIndeterminate="False" Value="0" Maximum="100"
+                                         Visibility="Collapsed" Foreground="#1A73E8" Background="{DynamicResource ProgressTrackBg}" BorderThickness="0"/>
+
+                            <!-- Table Header -->
+                            <Border Grid.Row="1" Background="{DynamicResource TableHeaderBg}" BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="0,0,0,1" Padding="12,8,20,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="165"/>
+                                        <ColumnDefinition Width="105"/>
+                                        <ColumnDefinition Width="82"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="ChkUninstSelectAll" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="Name" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}"/>
+                                    <TextBlock Grid.Column="2" Text="Publisher" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}"/>
+                                    <TextBlock Grid.Column="3" Text="Date" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}"/>
+                                    <TextBlock Grid.Column="4" Text="Size" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- App ListBox -->
+                            <ListBox x:Name="UninstAppList" Grid.Row="2" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     VirtualizingStackPanel.IsVirtualizing="True"
+                                     VirtualizingStackPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="rowBd" Background="Transparent" BorderBrush="{DynamicResource DividerBrush}"
+                                                            BorderThickness="0,0,0,1" Padding="12,8,12,8">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="rowBd" Property="Background" Value="{DynamicResource RowHoverBg}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="rowBd" Property="Background" Value="{DynamicResource RowSelectedBg}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="32"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="165"/>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="82"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      VerticalAlignment="Center" HorizontalAlignment="Center" Cursor="Hand"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Grid Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Border Width="30" Height="30" CornerRadius="7" Background="{Binding BadgeColor}">
+                                                        <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <Border Width="30" Height="30" CornerRadius="6" Background="{DynamicResource CardBg}">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasRealIcon}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <Image Source="{Binding IconImage}" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </Border>
+                                                </Grid>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+                                                        <Border CornerRadius="4" Padding="5,1" Margin="6,0,0,0" Background="{Binding RiskBg}" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding RiskLevel}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding RiskFg}"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding MetaBadge}" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding Publisher}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding InstallDateText}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding SizeText}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Draggable Splitter for Manual Right Pane Resizing -->
+                <GridSplitter x:Name="UninstSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Center"
+                              VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"
+                              ResizeBehavior="PreviousAndNext" Visibility="Collapsed"/>
+
+                <!-- RIGHT: Revo-Inspired Detail & Expandable File Tree Drawer -->
+                <Border x:Name="UninstDrawer" Grid.Column="2" Visibility="Collapsed"
+                        Style="{StaticResource SurfaceCard}" CornerRadius="10" Margin="4,0,0,0" Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" Width="38" Height="38" Margin="0,0,10,0">
+                                <Border x:Name="UninstDetBadge" Width="38" Height="38" CornerRadius="9" Background="#0284C7">
+                                    <TextBlock x:Name="UninstDetInitials" Text="AP" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <Border x:Name="UninstDetIconWrap" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource CardBg}" Visibility="Collapsed">
+                                    <Image x:Name="UninstDetIconImg" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="UninstDetName" Text="Application" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="UninstDetMeta" Text="Publisher · Version" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Button x:Name="BtnUninstCloseDrawer" Grid.Column="2" Background="Transparent" BorderThickness="0" Width="26" Height="26" Cursor="Hand" VerticalAlignment="Top">
+                                <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource TextMuted}" StrokeThickness="2" Data="M1,1 L11,11 M11,1 L1,11"/>
+                            </Button>
+                        </Grid>
+
+                        <!-- Running Process Banner -->
+                        <Border x:Name="UninstRunBanner" Grid.Row="1" Visibility="Collapsed" CornerRadius="7" Padding="10,7" Margin="0,10,0,0"
+                                Background="#FFFBEB" BorderBrush="#FCD34D" BorderThickness="1">
+                            <Grid>
+                                <TextBlock x:Name="UninstRunBannerText" Text="1 running process" FontSize="11" Foreground="#92400E" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,58,0"/>
+                                <Button x:Name="BtnUninstCloseProc" Content="Close" Height="24" Padding="10,0" FontSize="11" FontWeight="Bold"
+                                        Background="#D97706" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- Open Folder / View Files buttons -->
+                        <Grid Grid.Row="2" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="BtnUninstOpenFolder" Grid.Column="0" Style="{StaticResource SecondaryBtn}" Height="32" Content="Open Folder"/>
+                            <Button x:Name="BtnUninstViewFiles" Grid.Column="2" Style="{StaticResource SecondaryBtn}" Height="32" Content="View Files"/>
+                        </Grid>
+
+                        <!-- Tabs & Expand/Collapse -->
+                        <Grid Grid.Row="3" Margin="0,10,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnUninstTabDetails" Background="Transparent" BorderThickness="0" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextMuted}" Cursor="Hand" Content="Details" Margin="0,0,14,0"/>
+                                <Button x:Name="BtnUninstTabFiles" Background="Transparent" BorderThickness="0" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Cursor="Hand" Content="Files"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button x:Name="BtnUninstExpandAll" Background="Transparent" BorderThickness="0" FontSize="11" Foreground="{DynamicResource TextMuted}" Cursor="Hand" Content="Expand"/>
+                                <TextBlock Text=" / " FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                <Button x:Name="BtnUninstCollapseAll" Background="Transparent" BorderThickness="0" FontSize="11" Foreground="{DynamicResource TextMuted}" Cursor="Hand" Content="Collapse"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Content Area: Minimal Revo-style Tree with Top Summary & Delete Option -->
+                        <Grid Grid.Row="4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Top Actions Bar: Select All / Clear / Delete Selected -->
+                            <Border Grid.Row="0" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="1" CornerRadius="6" Padding="6,4" Margin="0,0,0,6">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnUninstTreeSelAll" Content="Select All" Background="Transparent" BorderThickness="0"
+                                                FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Cursor="Hand" Margin="0,0,8,0"/>
+                                        <Button x:Name="BtnUninstTreeSelNone" Content="Deselect All" Background="Transparent" BorderThickness="0"
+                                                FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource TextMuted}" Cursor="Hand"/>
+                                    </StackPanel>
+                                    <Button x:Name="BtnUninstDeleteTop" Content="Delete Selected" Height="22" Padding="8,0" FontSize="10.5" FontWeight="Bold"
+                                            Background="#E11D48" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer x:Name="UninstFilesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TreeView x:Name="UninstFileTree" Background="Transparent" BorderThickness="0"/>
+                            </ScrollViewer>
+
+                            <ScrollViewer x:Name="UninstDetailsScroll" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="UninstDetailsStack" Margin="0,4,0,0"/>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- Bottom Uninstall / Deep Uninstall Bar -->
+                        <Grid Grid.Row="5" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="BtnUninstNormal" Grid.Column="0" Style="{StaticResource SecondaryBtn}" Height="36" Content="Uninstall"/>
+                            <Button x:Name="BtnUninstDeep" Grid.Column="2" Height="36" Background="#E11D48" Foreground="#FFFFFF" BorderThickness="0" FontSize="12.5" FontWeight="Bold" Cursor="Hand" Content="Deep Uninstall">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="7">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </Window>
@@ -1993,6 +2344,54 @@ $BtnNavDashboard = $Window.FindName('BtnNavDashboard')
 $BtnNavLiveTasks = $Window.FindName('BtnNavLiveTasks')
 $BtnNavTerminal  = $Window.FindName('BtnNavTerminal')
 $BtnNavUpdates   = $Window.FindName('BtnNavUpdates')
+$BtnNavUninstaller = $Window.FindName('BtnNavUninstaller')
+$IconNavUninstaller = $Window.FindName('IconNavUninstaller')
+$ViewUninstaller  = $Window.FindName('ViewUninstaller')
+$UninstSummaryText = $Window.FindName('UninstSummaryText')
+$TxtUninstSearchHint = $Window.FindName('TxtUninstSearchHint')
+$TxtUninstSearch  = $Window.FindName('TxtUninstSearch')
+$CmbUninstSort    = $Window.FindName('CmbUninstSort')
+$BtnUninstScan    = $Window.FindName('BtnUninstScan')
+$TxtUninstScan    = $Window.FindName('TxtUninstScan')
+$BtnUninstFilterAll = $Window.FindName('BtnUninstFilterAll')
+$BtnUninstFilterNative = $Window.FindName('BtnUninstFilterNative')
+$BtnUninstFilterMsi = $Window.FindName('BtnUninstFilterMsi')
+$BtnUninstFilterStore = $Window.FindName('BtnUninstFilterStore')
+$BtnUninstFilterRun = $Window.FindName('BtnUninstFilterRun')
+$UninstCheckedText = $Window.FindName('UninstCheckedText')
+$BtnUninstBatch   = $Window.FindName('BtnUninstBatch')
+$TxtUninstBatch   = $Window.FindName('TxtUninstBatch')
+$UninstProgress   = $Window.FindName('UninstProgress')
+$ChkUninstSelectAll = $Window.FindName('ChkUninstSelectAll')
+$UninstAppList    = $Window.FindName('UninstAppList')
+$UninstDrawer     = $Window.FindName('UninstDrawer')
+$UninstSplitter   = $Window.FindName('UninstSplitter')
+$UninstDrawerCol  = $Window.FindName('UninstDrawerCol')
+$UninstDetBadge   = $Window.FindName('UninstDetBadge')
+$UninstDetInitials = $Window.FindName('UninstDetInitials')
+$UninstDetIconWrap = $Window.FindName('UninstDetIconWrap')
+$UninstDetIconImg  = $Window.FindName('UninstDetIconImg')
+$UninstDetName    = $Window.FindName('UninstDetName')
+$UninstDetMeta    = $Window.FindName('UninstDetMeta')
+$BtnUninstCloseDrawer = $Window.FindName('BtnUninstCloseDrawer')
+$UninstRunBanner  = $Window.FindName('UninstRunBanner')
+$UninstRunBannerText = $Window.FindName('UninstRunBannerText')
+$BtnUninstCloseProc = $Window.FindName('BtnUninstCloseProc')
+$BtnUninstOpenFolder = $Window.FindName('BtnUninstOpenFolder')
+$BtnUninstViewFiles = $Window.FindName('BtnUninstViewFiles')
+$BtnUninstTabDetails = $Window.FindName('BtnUninstTabDetails')
+$BtnUninstTabFiles = $Window.FindName('BtnUninstTabFiles')
+$BtnUninstExpandAll = $Window.FindName('BtnUninstExpandAll')
+$BtnUninstCollapseAll = $Window.FindName('BtnUninstCollapseAll')
+$BtnUninstTreeSelAll = $Window.FindName('BtnUninstTreeSelAll')
+$BtnUninstTreeSelNone = $Window.FindName('BtnUninstTreeSelNone')
+$BtnUninstDeleteTop = $Window.FindName('BtnUninstDeleteTop')
+$UninstFilesScroll = $Window.FindName('UninstFilesScroll')
+$UninstFileTree   = $Window.FindName('UninstFileTree')
+$UninstDetailsScroll = $Window.FindName('UninstDetailsScroll')
+$UninstDetailsStack = $Window.FindName('UninstDetailsStack')
+$BtnUninstNormal  = $Window.FindName('BtnUninstNormal')
+$BtnUninstDeep    = $Window.FindName('BtnUninstDeep')
 $BtnNavSkip      = $Window.FindName('BtnNavSkip')
 $IconNavDashboard= $Window.FindName('IconNavDashboard')
 $IconNavLiveTasks= $Window.FindName('IconNavLiveTasks')
@@ -3135,6 +3534,7 @@ function Set-ActiveView([string]$ViewName) {
     $ViewDashboard.Visibility = if ($ViewName -eq 'livetasks') { 'Visible' } else { 'Collapsed' }
     $ViewTerminal.Visibility  = if ($ViewName -eq 'terminal')  { 'Visible' } else { 'Collapsed' }
     $ViewUpdates.Visibility   = if ($ViewName -eq 'updates')   { 'Visible' } else { 'Collapsed' }
+    $ViewUninstaller.Visibility = if ($ViewName -eq 'uninstaller') { 'Visible' } else { 'Collapsed' }
 
     $activeBg = $Window.Resources['NavActiveBg']
     $activeFg = $Window.Resources['NavActiveFg']
@@ -3160,10 +3560,18 @@ function Set-ActiveView([string]$ViewName) {
     $BtnNavUpdates.FontWeight   = if ($ViewName -eq 'updates')   { 'SemiBold' } else { 'Medium' }
     $IconNavUpdates.Stroke      = if ($ViewName -eq 'updates')   { $activeFg } else { $idleFg }
 
+    $BtnNavUninstaller.Background = if ($ViewName -eq 'uninstaller') { $activeBg } else { $Brushes.Transparent }
+    $BtnNavUninstaller.Foreground = if ($ViewName -eq 'uninstaller') { $activeFg } else { $idleFg }
+    $BtnNavUninstaller.FontWeight = if ($ViewName -eq 'uninstaller') { 'SemiBold' } else { 'Medium' }
+    $IconNavUninstaller.Stroke    = if ($ViewName -eq 'uninstaller') { $activeFg } else { $idleFg }
+
     if ($ViewName -eq 'dashboard') { Refresh-AllPieces }
     if ($ViewName -eq 'livetasks') { Refresh-TaskFilter; $TaskList.Items.Refresh(); if ($script:selectedTaskId -gt 0) { Refresh-Inspector } }
     if ($ViewName -eq 'terminal')  { Rebuild-TerminalRows }
     if ($ViewName -eq 'updates')   { Update-UpdatesProgressUI }
+    if ($ViewName -eq 'uninstaller' -and $script:uninstAllApps.Count -eq 0 -and (Get-Command Get-InstalledAppsList -ErrorAction SilentlyContinue)) {
+        Invoke-UninstScan
+    }
 }
 
 function Apply-Theme([bool]$Dark) {
@@ -3627,6 +4035,322 @@ $BtnNavDashboard.Add_Click({ Set-ActiveView 'dashboard' })
 $BtnNavLiveTasks.Add_Click({ Set-ActiveView 'livetasks' })
 $BtnNavTerminal.Add_Click({ Set-ActiveView 'terminal' })
 $BtnNavUpdates.Add_Click({ Set-ActiveView 'updates' })
+$BtnNavUninstaller.Add_Click({ Set-ActiveView 'uninstaller' })
+
+# ============================================================================
+# UNINSTALLER UI STATE & HANDLERS
+# ============================================================================
+$script:uninstAllApps = @()
+$script:uninstFilter = 'All'
+$script:uninstSelectedApp = $null
+$script:uninstArtifacts = @()
+
+function Update-UninstFilterUI {
+    $q = if ($TxtUninstSearch.Text) { $TxtUninstSearch.Text.Trim() } else { '' }
+    $TxtUninstSearchHint.Visibility = if ($q.Length -gt 0) { 'Collapsed' } else { 'Visible' }
+
+    $items = $script:uninstAllApps | Where-Object {
+        $ok = $true
+        if ($script:uninstFilter -eq 'Native')    { $ok = ($_.Source -eq 'Native') }
+        elseif ($script:uninstFilter -eq 'MSI')   { $ok = ($_.Source -eq 'MSI') }
+        elseif ($script:uninstFilter -eq 'Store') { $ok = ($_.Source -eq 'Store App') }
+        elseif ($script:uninstFilter -eq 'Running') { $ok = ($_.IsRunning -eq $true) }
+        if ($ok -and $q) {
+            $ok = ($_.Name -like "*$q*" -or $_.Publisher -like "*$q*" -or $_.Source -like "*$q*")
+        }
+        $ok
+    }
+
+    $sortItem = if ($CmbUninstSort.SelectedItem) { [string]$CmbUninstSort.SelectedItem.Content } else { 'Size ↓' }
+    if ($sortItem -eq 'Size ↑')      { $items = $items | Sort-Object SizeBytes }
+    elseif ($sortItem -eq 'Name A-Z') { $items = $items | Sort-Object Name }
+    elseif ($sortItem -eq 'Name Z-A') { $items = $items | Sort-Object Name -Descending }
+    elseif ($sortItem -eq 'Date ↓')   { $items = $items | Sort-Object DateSort -Descending }
+    else                              { $items = $items | Sort-Object SizeBytes -Descending }
+
+    $UninstAppList.ItemsSource = @($items)
+    $totBytes = [int64]0
+    foreach ($it in $items) { $totBytes += [int64]$it.SizeBytes }
+    $sizeStr = if (Get-Command Format-UninstSize -ErrorAction SilentlyContinue) { Format-UninstSize $totBytes } else { "$totBytes B" }
+    $UninstSummaryText.Text = ("{0} items · {1}" -f @($items).Count, $sizeStr)
+}
+
+function Invoke-UninstScan {
+    if (-not (Get-Command Get-InstalledAppsList -ErrorAction SilentlyContinue)) { return }
+    $UninstProgress.Visibility = 'Visible'
+    $UninstProgress.IsIndeterminate = $true
+    $TxtUninstScan.Text = 'Scanning...'
+    $Window.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
+    try {
+        $script:uninstAllApps = @(Get-InstalledAppsList)
+        Update-UninstFilterUI
+    } finally {
+        $UninstProgress.IsIndeterminate = $false
+        $UninstProgress.Visibility = 'Collapsed'
+        $TxtUninstScan.Text = 'Scan'
+    }
+}
+
+function New-UninstTreeNodeUI($node, [string]$Prefix = '') {
+    $tvi = New-Object System.Windows.Controls.TreeViewItem
+    $tvi.IsExpanded = $true
+    $hdr = New-Object System.Windows.Controls.Grid
+    $hdr.Margin = [System.Windows.Thickness]::new(0, 2.5, 0, 2.5)
+    $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = [System.Windows.GridLength]::Auto
+    $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = [System.Windows.GridLength]::new(1, 'Star')
+    $c3 = New-Object System.Windows.Controls.ColumnDefinition; $c3.Width = [System.Windows.GridLength]::Auto
+    $hdr.ColumnDefinitions.Add($c1); $hdr.ColumnDefinitions.Add($c2); $hdr.ColumnDefinitions.Add($c3)
+
+    $chk = New-Object System.Windows.Controls.CheckBox
+    $chk.IsChecked = [bool]$node.IsChecked
+    $chk.VerticalAlignment = 'Top'
+    $chk.Margin = [System.Windows.Thickness]::new(0, 2, 6, 0)
+    $chk.Tag = $node
+    $chk.Add_Checked({ param($s,$e) $s.Tag.IsChecked = $true })
+    $chk.Add_Unchecked({ param($s,$e) $s.Tag.IsChecked = $false })
+    [System.Windows.Controls.Grid]::SetColumn($chk, 0)
+    $hdr.Children.Add($chk) | Out-Null
+
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $topLine = New-Object System.Windows.Controls.StackPanel
+    $topLine.Orientation = 'Horizontal'
+    if ($Prefix) {
+        $pfxTb = New-Object System.Windows.Controls.TextBlock
+        $pfxTb.Text = $Prefix; $pfxTb.FontFamily = [System.Windows.Media.FontFamily]::new('Consolas')
+        $pfxTb.FontSize = 10.5; $pfxTb.VerticalAlignment = 'Center'; $pfxTb.Margin = [System.Windows.Thickness]::new(0,0,3,0)
+        $pfxTb.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextMuted')
+        $topLine.Children.Add($pfxTb) | Out-Null
+    }
+    $tagBd = New-Object System.Windows.Controls.Border
+    $tagBd.CornerRadius = [System.Windows.CornerRadius]::new(3)
+    $tagBd.Padding = [System.Windows.Thickness]::new(4, 1, 4, 1)
+    $tagBd.Margin = [System.Windows.Thickness]::new(0, 0, 6, 0)
+    $tagBd.Background = switch ($node.Icon) {
+        'DIR' { New-Brush '#FEF3C7' }
+        'EXE' { New-Brush '#DBEAFE' }
+        'DLL' { New-Brush '#E0E7FF' }
+        'REG' { New-Brush '#E0F2FE' }
+        default { New-Brush '#F4F4F5' }
+    }
+    $tagTxt = New-Object System.Windows.Controls.TextBlock
+    $tagTxt.Text = $node.Icon; $tagTxt.FontSize = 8.5; $tagTxt.FontWeight = 'Bold'
+    $tagTxt.Foreground = switch ($node.Icon) {
+        'DIR' { New-Brush '#B45309' }
+        'EXE' { New-Brush '#1D4ED8' }
+        'DLL' { New-Brush '#4338CA' }
+        'REG' { New-Brush '#0369A1' }
+        default { New-Brush '#52525B' }
+    }
+    $tagBd.Child = $tagTxt
+    $topLine.Children.Add($tagBd) | Out-Null
+
+    $nameTb = New-Object System.Windows.Controls.TextBlock
+    $nameTb.Text = $node.Name; $nameTb.FontSize = 11.5; $nameTb.FontWeight = 'Medium'
+    $nameTb.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextPrimary')
+    $nameTb.MaxWidth = 140; $nameTb.TextTrimming = 'CharacterEllipsis'
+    $topLine.Children.Add($nameTb) | Out-Null
+    $sp.Children.Add($topLine) | Out-Null
+
+    $kindTb = New-Object System.Windows.Controls.TextBlock
+    $kindTb.Text = $node.KindText; $kindTb.FontSize = 10; $kindTb.Foreground = (New-Brush '#059669')
+    $sp.Children.Add($kindTb) | Out-Null
+
+    $pathTb = New-Object System.Windows.Controls.TextBlock
+    $pathTb.Text = $node.Path; $pathTb.FontSize = 9.5; $pathTb.MaxWidth = 180; $pathTb.TextTrimming = 'CharacterEllipsis'
+    $pathTb.ToolTip = $node.Path
+    $pathTb.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextMuted')
+    $sp.Children.Add($pathTb) | Out-Null
+    [System.Windows.Controls.Grid]::SetColumn($sp, 1)
+    $hdr.Children.Add($sp) | Out-Null
+
+    $szTb = New-Object System.Windows.Controls.TextBlock
+    $szTb.Text = $node.SizeText; $szTb.FontSize = 10.5; $szTb.FontWeight = 'Medium'
+    $szTb.Margin = [System.Windows.Thickness]::new(6, 1, 8, 0)
+    $szTb.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextPrimary')
+    [System.Windows.Controls.Grid]::SetColumn($szTb, 2)
+    $hdr.Children.Add($szTb) | Out-Null
+
+    $tvi.Header = $hdr
+    $chCount = @($node.Children).Count
+    for ($ci = 0; $ci -lt $chCount; $ci++) {
+        $conn = if ($ci -eq ($chCount - 1)) { '└── ' } else { '├── ' }
+        $tvi.Items.Add((New-UninstTreeNodeUI $node.Children[$ci] $conn)) | Out-Null
+    }
+    return $tvi
+}
+
+function Show-UninstAppDrawer($app) {
+    $script:uninstSelectedApp = $app
+    if ($null -eq $app) {
+        $UninstDrawer.Visibility = 'Collapsed'
+        $UninstSplitter.Visibility = 'Collapsed'
+        return
+    }
+    $UninstDrawer.Visibility = 'Visible'
+    $UninstSplitter.Visibility = 'Visible'
+    $UninstDetBadge.Background = New-Brush $app.BadgeColor
+    $UninstDetInitials.Text = $app.Initials
+    if ($app.HasRealIcon -and $null -ne $app.IconImage) {
+        $UninstDetIconImg.Source = $app.IconImage
+        $UninstDetIconWrap.Visibility = 'Visible'
+    } else {
+        $UninstDetIconImg.Source = $null
+        $UninstDetIconWrap.Visibility = 'Collapsed'
+    }
+    $UninstDetName.Text = $app.Name
+    $UninstDetMeta.Text = "$($app.RiskLevel) · $($app.Source) · App Size: $($app.SizeText)"
+
+    if ($app.IsRunning) {
+        $UninstRunBanner.Visibility = 'Visible'
+        $UninstRunBannerText.Text = $app.RunningSummary
+    } else {
+        $UninstRunBanner.Visibility = 'Collapsed'
+    }
+
+    # Build Details view
+    $UninstDetailsStack.Children.Clear()
+    $pairs = @(
+        @('Publisher', $app.Publisher),
+        @('Version', $app.Version),
+        @('Install Date', $app.InstallDateText),
+        @('Size', $app.SizeText),
+        @('Source', $app.Source),
+        @('Location', $(if($app.InstallLocation){$app.InstallLocation}else{'—'})),
+        @('Uninstall Command', $app.UninstallString)
+    )
+    foreach ($pr in $pairs) {
+        $lb = New-Object System.Windows.Controls.TextBlock
+        $lb.Text = $pr[0]; $lb.FontSize = 10.5; $lb.FontWeight = 'Medium'
+        $lb.Margin = [System.Windows.Thickness]::new(0, 6, 0, 1)
+        $lb.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextMuted')
+        $vl = New-Object System.Windows.Controls.TextBlock
+        $vl.Text = $pr[1]; $vl.FontSize = 11.5; $vl.TextWrapping = 'Wrap'
+        $vl.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextPrimary')
+        $UninstDetailsStack.Children.Add($lb) | Out-Null
+        $UninstDetailsStack.Children.Add($vl) | Out-Null
+    }
+
+    # Build expandable Linux-style File TreeView
+    $UninstFileTree.Items.Clear()
+    if (Get-Command Get-AppArtifactTree -ErrorAction SilentlyContinue) {
+        $script:uninstArtifacts = @(Get-AppArtifactTree $app)
+        $totArtBytes = [int64]0
+        $totFileCnt  = 0
+        foreach ($ar in $script:uninstArtifacts) {
+            $totArtBytes += [int64]$ar.SizeBytes
+            if ($ar.FileCount) { $totFileCnt += [int]$ar.FileCount }
+        }
+        $artSizeStr = if (Get-Command Format-UninstSize -ErrorAction SilentlyContinue) { Format-UninstSize $totArtBytes } else { "$totArtBytes B" }
+        $BtnUninstTabFiles.Content = "Files: $totFileCnt · $artSizeStr · $($script:uninstArtifacts.Count) nodes"
+        for ($ai = 0; $ai -lt $script:uninstArtifacts.Count; $ai++) {
+            $conn = if ($ai -eq ($script:uninstArtifacts.Count - 1)) { '└── ' } else { '├── ' }
+            $UninstFileTree.Items.Add((New-UninstTreeNodeUI $script:uninstArtifacts[$ai] $conn)) | Out-Null
+        }
+    }
+}
+
+$BtnUninstScan.Add_Click({ Invoke-UninstScan })
+$TxtUninstSearch.Add_TextChanged({ Update-UninstFilterUI })
+$CmbUninstSort.Add_SelectionChanged({ if ($script:uninstAllApps.Count -gt 0) { Update-UninstFilterUI } })
+$BtnUninstFilterAll.Add_Click({ $script:uninstFilter = 'All'; Update-UninstFilterUI })
+$BtnUninstFilterNative.Add_Click({ $script:uninstFilter = 'Native'; Update-UninstFilterUI })
+$BtnUninstFilterMsi.Add_Click({ $script:uninstFilter = 'MSI'; Update-UninstFilterUI })
+$BtnUninstFilterStore.Add_Click({ $script:uninstFilter = 'Store'; Update-UninstFilterUI })
+$BtnUninstFilterRun.Add_Click({ $script:uninstFilter = 'Running'; Update-UninstFilterUI })
+$ChkUninstSelectAll.Add_Checked({
+    foreach ($it in $UninstAppList.ItemsSource) { $it.IsSelected = $true }
+    $UninstAppList.Items.Refresh()
+})
+$ChkUninstSelectAll.Add_Unchecked({
+    foreach ($it in $UninstAppList.ItemsSource) { $it.IsSelected = $false }
+    $UninstAppList.Items.Refresh()
+})
+$UninstAppList.Add_SelectionChanged({
+    if ($UninstAppList.SelectedItem) { Show-UninstAppDrawer $UninstAppList.SelectedItem }
+})
+$BtnUninstCloseDrawer.Add_Click({
+    $UninstDrawer.Visibility = 'Collapsed'
+    $UninstSplitter.Visibility = 'Collapsed'
+})
+$BtnUninstTabDetails.Add_Click({
+    $UninstDetailsScroll.Visibility = 'Visible'; $UninstFilesScroll.Visibility = 'Collapsed'
+    $BtnUninstTabDetails.FontWeight = 'Bold'; $BtnUninstTabFiles.FontWeight = 'Medium'
+})
+$BtnUninstTabFiles.Add_Click({
+    $UninstDetailsScroll.Visibility = 'Collapsed'; $UninstFilesScroll.Visibility = 'Visible'
+    $BtnUninstTabFiles.FontWeight = 'Bold'; $BtnUninstTabDetails.FontWeight = 'Medium'
+})
+$BtnUninstExpandAll.Add_Click({ foreach ($it in $UninstFileTree.Items) { $it.IsExpanded = $true } })
+$BtnUninstCollapseAll.Add_Click({ foreach ($it in $UninstFileTree.Items) { $it.IsExpanded = $false } })
+$BtnUninstTreeSelAll.Add_Click({
+    foreach ($ar in $script:uninstArtifacts) { $ar.IsChecked = $true }
+    if ($script:uninstSelectedApp) { Show-UninstAppDrawer $script:uninstSelectedApp }
+})
+$BtnUninstTreeSelNone.Add_Click({
+    foreach ($ar in $script:uninstArtifacts) { $ar.IsChecked = $false }
+    if ($script:uninstSelectedApp) { Show-UninstAppDrawer $script:uninstSelectedApp }
+})
+$BtnUninstDeleteTop.Add_Click({
+    $a = $script:uninstSelectedApp
+    if (-not $a) { return }
+    $checked = @($script:uninstArtifacts | Where-Object { $_.IsChecked })
+    if ($checked.Count -eq 0) {
+        [System.Windows.MessageBox]::Show('No leftover items selected.', 'WinSweep 11', 'OK', 'Information') | Out-Null
+        return
+    }
+    $confirm = [System.Windows.MessageBox]::Show("Delete $($checked.Count) checked leftover item(s) for $($a.Name)?`n`nSystem roots, personal folders, and Brave Browser data are always protected.", 'Confirm Delete Leftovers', 'YesNo', 'Warning')
+    if ($confirm -ne 'Yes') { return }
+    $removed = 0
+    foreach ($art in $checked) {
+        if ($art.Icon -eq 'REG' -and $a.RegistryPath -and (Test-Path -LiteralPath $a.RegistryPath)) {
+            try { Remove-Item -LiteralPath $a.RegistryPath -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+        } elseif ($art.Path -and (Test-SafeDeletePath $art.Path) -and (Test-Path -LiteralPath $art.Path)) {
+            try { Remove-Item -LiteralPath $art.Path -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+        }
+    }
+    [System.Windows.MessageBox]::Show("Deleted $removed leftover item(s).", 'WinSweep 11', 'OK', 'Information') | Out-Null
+    Show-UninstAppDrawer $a
+})
+$BtnUninstOpenFolder.Add_Click({
+    $a = $script:uninstSelectedApp
+    if ($a -and $a.InstallLocation -and (Test-Path -LiteralPath $a.InstallLocation)) {
+        Start-Process explorer.exe -ArgumentList "`"$($a.InstallLocation)`""
+    }
+})
+$BtnUninstViewFiles.Add_Click({
+    $UninstDetailsScroll.Visibility = 'Collapsed'; $UninstFilesScroll.Visibility = 'Visible'
+    $BtnUninstTabFiles.FontWeight = 'Bold'; $BtnUninstTabDetails.FontWeight = 'Medium'
+})
+$BtnUninstCloseProc.Add_Click({
+    $a = $script:uninstSelectedApp
+    if ($a -and $a.IsRunning) {
+        $confirm = [System.Windows.MessageBox]::Show("Close running process(es) for $($a.Name)?", 'WinSweep 11', 'YesNo', 'Question')
+        if ($confirm -eq 'Yes') {
+            Stop-AppRunningProcesses $a | Out-Null
+            Invoke-UninstScan
+        }
+    }
+})
+$BtnUninstNormal.Add_Click({
+    $a = $script:uninstSelectedApp
+    if (-not $a) { return }
+    $confirm = [System.Windows.MessageBox]::Show("Uninstall $($a.Name) ($($a.Publisher))?", 'Confirm Uninstall', 'YesNo', 'Warning')
+    if ($confirm -ne 'Yes') { return }
+    $res = Invoke-AppUninstallAction $a $false @()
+    [System.Windows.MessageBox]::Show($res.Message, 'WinSweep 11', 'OK', 'Information') | Out-Null
+    Invoke-UninstScan
+})
+$BtnUninstDeep.Add_Click({
+    $a = $script:uninstSelectedApp
+    if (-not $a) { return }
+    $cnt = @($script:uninstArtifacts | Where-Object { $_.IsChecked }).Count
+    $confirm = [System.Windows.MessageBox]::Show("Deep Uninstall $($a.Name) and remove $cnt verified leftover item(s)?`n`nUnrelated personal files and Brave Browser data are always protected.", 'Confirm Deep Uninstall', 'YesNo', 'Warning')
+    if ($confirm -ne 'Yes') { return }
+    $res = Invoke-AppUninstallAction $a $true $script:uninstArtifacts
+    [System.Windows.MessageBox]::Show($res.Message, 'WinSweep 11', 'OK', 'Information') | Out-Null
+    $UninstDrawer.Visibility = 'Collapsed'
+    Invoke-UninstScan
+})
 $BtnNavSkip.Add_Click({ Skip-CurrentTask })
 $BtnThemeToggle.Add_Click({ Apply-Theme (-not $script:isDark) })
 
@@ -3886,6 +4610,20 @@ $Window.Add_Loaded({
             $UpdLastLine.Text = 'winget upgrade --all'
             Update-UpdatesProgressUI
             Save-Shot '08_updates_dark.png'
+
+            # 9. Uninstaller Light (with real scanned apps + first app drawer open)
+            Apply-Theme $false
+            Set-ActiveView 'uninstaller'
+            if ($script:uninstAllApps.Count -gt 0) {
+                $UninstAppList.SelectedItem = $script:uninstAllApps[0]
+                Show-UninstAppDrawer $script:uninstAllApps[0]
+            }
+            Save-Shot '09_uninstaller_light.png'
+
+            # 10. Uninstaller Dark
+            Apply-Theme $true
+            Set-ActiveView 'uninstaller'
+            Save-Shot '10_uninstaller_dark.png'
         } finally {
             $script:uiTimer.Stop()
             $Window.Close()

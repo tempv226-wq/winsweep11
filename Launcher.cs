@@ -12,7 +12,7 @@ class Program
         Directory.CreateDirectory(runtimeDir);
 
         Assembly asm = Assembly.GetExecutingAssembly();
-        string[] resources = new[] { "WinSweep11_App.ps1", "WinSweep11_Engine.ps1", "WinSweep11_Updates.ps1" };
+        string[] resources = new[] { "WinSweep11_App.ps1", "WinSweep11_Engine.ps1", "WinSweep11_Updates.ps1", "WinSweep11_Uninstaller.ps1" };
         foreach (string res in resources)
         {
             using (Stream s = asm.GetManifestResourceStream(res))
