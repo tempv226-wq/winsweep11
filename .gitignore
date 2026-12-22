@@ -1,0 +1,5 @@
+*.exe
+_backup_orig/
+*.tmp
+*.log
+Thumbs.db
